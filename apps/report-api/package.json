@@ -10,7 +10,7 @@
   "scripts": {
     "function": "PROJECT=httparchive DATABASE=tech-report-api-prod IGNORED_ROUTES= functions-framework --target=app",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
-    "test:live": "bash ../../scripts/test-api.sh",
+    "test:e2e": "node --test e2e/api.e2e.js",
     "build": "docker build -t report-api -f apps/report-api/Dockerfile .",
     "lint": "eslint .",
     "docker": "docker run -p 8080:8080 report-api"

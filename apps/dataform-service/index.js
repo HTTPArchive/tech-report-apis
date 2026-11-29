@@ -71,13 +71,13 @@ async function handleExport (req, res) {
       const fileName = (config?.name || '').toString().trim().toLowerCase()
 
       if (fileName.endsWith('.csv')) {
-        const data = await bigquery.queryResults(query)
+        const dataStream = await bigquery.queryResultsStream(query)
         const storage = new StorageUpload(config.bucket)
-        await storage.exportToCsv(data, config.name)
+        await storage.exportToCsv(dataStream, config.name)
       } else if (fileName.endsWith('.json')) {
-        const data = await bigquery.queryResults(query)
+        const dataStream = await bigquery.queryResultsStream(query)
         const storage = new StorageUpload(config.bucket)
-        await storage.exportToJson(data, config.name)
+        await storage.exportToJson(dataStream, config.name)
       } else {
         res.status(400).json({
           replies: [400],

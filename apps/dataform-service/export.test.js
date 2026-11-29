@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert'
-import { formatCsv } from './storage.js'
+import { PassThrough, Readable } from 'stream'
+import { pipeline } from 'stream/promises'
+import { createCsvStreamTransform, createJsonStreamTransform, formatCsv } from './storage.js'
+
+async function collectStream (inputStream, transform) {
+  const chunks = []
+  const sink = new PassThrough()
+  sink.on('data', chunk => chunks.push(chunk))
+  await pipeline(inputStream, transform, sink)
+  return Buffer.concat(chunks).toString('utf8')
+}
 
 test('formatCsv formats array of objects into CSV', () => {
   const data = [
@@ -37,4 +47,42 @@ test('file extension validation logic', () => {
   assert.strictEqual(isSupported('reports/data.txt'), false)
   assert.strictEqual(isSupported(''), false)
   assert.strictEqual(isSupported(null), false)
+})
+
+test('createJsonStreamTransform serializes object streams to JSON arrays', async () => {
+  const rows = [
+    { name: 'React', count: 10 },
+    { name: 'Vue', count: 5 }
+  ]
+  const json = await collectStream(Readable.from(rows), createJsonStreamTransform())
+  assert.deepStrictEqual(JSON.parse(json), rows)
+
+  const emptyJson = await collectStream(Readable.from([]), createJsonStreamTransform())
+  assert.strictEqual(emptyJson, '[]')
+})
+
+test('createCsvStreamTransform matches formatCsv output for object streams', async () => {
+  const rows = [
+    { body_hash: 'abc123hash', type: 'script', num_origins: 150, sample_url: 'https://example.com/a.js' },
+    { body_hash: 'def456hash', type: 'css', num_origins: 200, sample_url: 'https://example.com/b,c.css' }
+  ]
+  const streamedCsv = await collectStream(Readable.from(rows), createCsvStreamTransform())
+  assert.strictEqual(streamedCsv, formatCsv(rows))
+
+  const emptyCsv = await collectStream(Readable.from([]), createCsvStreamTransform())
+  assert.strictEqual(emptyCsv, '')
+})
+
+test('pipeline rejects when an upstream stream emits an error', async () => {
+  const failingSource = new Readable({
+    objectMode: true,
+    read () {
+      this.destroy(new Error('upstream BigQuery read failure'))
+    }
+  })
+
+  await assert.rejects(
+    () => pipeline(failingSource, createJsonStreamTransform(), new PassThrough()),
+    /upstream BigQuery read failure/
+  )
 })
