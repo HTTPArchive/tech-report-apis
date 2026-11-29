@@ -138,6 +138,7 @@ variable "github_actions_roles" {
     "roles/compute.loadBalancerAdmin",
     "roles/firebasehosting.admin",
     "roles/iam.networkAdmin",
+    "roles/iam.securityReviewer",
     "roles/iam.serviceAccountUser",
     "roles/logging.configWriter",
     "roles/monitoring.dashboardEditor",
