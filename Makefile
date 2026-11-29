@@ -14,13 +14,11 @@ tf_apply: tf_init
 tf_import: tf_init
 	$(TF) import '$(ADDR)' '$(ID)'
 
-test_live:
-	chmod +x scripts/run-live-tests.sh
-	bash ./scripts/run-live-tests.sh
+test_e2e:
+	npx turbo run test:e2e
 
 run:
-	chmod +x scripts/run-local-server.sh
-	bash ./scripts/run-local-server.sh
+	npm --workspace=report-api run function
 
 test:
 	npx turbo run test

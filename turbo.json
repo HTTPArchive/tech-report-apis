@@ -6,12 +6,12 @@
     },
     "test": {
       "outputs": ["coverage/**"],
-      "inputs": ["**/*.js", "!coverage/**", "package.json", "jest.config.*"]
+      "inputs": ["**/*.js", "!coverage/**", "!e2e/**", "package.json", "jest.config.*"]
     },
     "lint": {
       "inputs": ["**/*.js", "eslint.config.*", "package.json"]
     },
-    "test:live": {
+    "test:e2e": {
       "cache": false
     },
     "dev": {
