@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { convertToArray, parseRankParam } from '../utils/helpers.js';
+import { convertToArray, parseRankParam, isValidIsoDate } from '../utils/helpers.js';
 
 describe('convertToArray', () => {
   it('should return an empty array for empty string', () => {
@@ -65,5 +65,26 @@ describe('parseRankParam', () => {
   it('should return null for non-numeric, unrecognized strings or NaN', () => {
     expect(parseRankParam('invalid')).toBeNull();
     expect(parseRankParam(NaN)).toBeNull();
+  });
+});
+
+describe('isValidIsoDate', () => {
+  it('should accept valid YYYY-MM-DD calendar dates', () => {
+    expect(isValidIsoDate('2026-02-01')).toBe(true);
+    expect(isValidIsoDate('2024-02-29')).toBe(true);
+  });
+
+  it('should reject underscore-separated or malformed dates', () => {
+    expect(isValidIsoDate('2026_10_01')).toBe(false);
+    expect(isValidIsoDate('latest')).toBe(false);
+    expect(isValidIsoDate('')).toBe(false);
+    expect(isValidIsoDate(null)).toBe(false);
+    expect(isValidIsoDate(undefined)).toBe(false);
+  });
+
+  it('should reject impossible calendar dates', () => {
+    expect(isValidIsoDate('2026-02-30')).toBe(false);
+    expect(isValidIsoDate('2025-02-29')).toBe(false);
+    expect(isValidIsoDate('2026-13-01')).toBe(false);
   });
 });

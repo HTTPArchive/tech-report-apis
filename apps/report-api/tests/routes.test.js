@@ -1052,6 +1052,22 @@ describe('API Routes', () => {
       expect(res.body.errors).toEqual([{ date: 'invalid date parameter, expected YYYY-MM-DD or "latest"' }]);
     });
 
+    it('should return 400 without querying BigQuery for underscore or impossible calendar dates', async () => {
+      for (const badDate of ['2026_10_01', '2026-02-30']) {
+        bigquery.query.mockClear();
+        const res = await request(app).get(`/v1/cwv-distribution?technology=Wix&date=${badDate}`);
+        expect(res.statusCode).toEqual(400);
+        expect(res.body.errors).toEqual([{ date: 'invalid date parameter, expected YYYY-MM-DD or "latest"' }]);
+        expect(bigquery.query).not.toHaveBeenCalled();
+      }
+    });
+
+    it('should reject invalid dates in queryCWVDistribution with statusCode 400', async () => {
+      const { queryCWVDistribution } = await import('../utils/reportService.js');
+      await expect(queryCWVDistribution({ technology: 'WordPress', date: '2026_10_01' }))
+        .rejects.toMatchObject({ statusCode: 400 });
+    });
+
     it('should return 400 when both technology and date are missing', async () => {
       const res = await request(app).get('/v1/cwv-distribution');
       expect(res.statusCode).toEqual(400);

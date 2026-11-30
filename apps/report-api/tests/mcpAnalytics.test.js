@@ -519,5 +519,90 @@ describe('MCP Analytics Functional Core & End-to-End Telemetry', () => {
 
       logSpy.mockRestore();
     });
+
+    it('refuses invalid get_cwv_distribution date formats without calling queryCWVDistribution or logging ERROR', async () => {
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockQueryCWVDistribution.mockResolvedValue([{ bucket: 0, lcp_origins: 10 }]);
+
+      await runMcpExchange({
+        body: {
+          jsonrpc: '2.0',
+          id: 16,
+          method: 'tools/call',
+          params: {
+            name: 'get_cwv_distribution',
+            arguments: { technology: 'WordPress', date: '2026_10_01', rank: 'Top 1k' },
+          },
+        },
+      });
+
+      await runMcpExchange({
+        body: {
+          jsonrpc: '2.0',
+          id: 17,
+          method: 'tools/call',
+          params: {
+            name: 'get_cwv_distribution',
+            arguments: { technology: 'WordPress', date: '2026-02-30' },
+          },
+        },
+      });
+
+      await runMcpExchange({
+        body: {
+          jsonrpc: '2.0',
+          id: 18,
+          method: 'tools/call',
+          params: {
+            name: 'get_cwv_distribution',
+            arguments: { technology: 'WordPress', date: '2026-10-01' },
+          },
+        },
+      });
+
+      await runMcpExchange({
+        body: {
+          jsonrpc: '2.0',
+          id: 19,
+          method: 'tools/call',
+          params: {
+            name: 'get_cwv_distribution',
+            arguments: { technology: 'WordPress', date: 'latest' },
+          },
+        },
+      });
+
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(mockQueryCWVDistribution).toHaveBeenCalledTimes(2);
+
+      const spans = extractMcpSpans(logSpy);
+      expect(spans).toHaveLength(4);
+      expect(spans[0]).toMatchObject({
+        tool: 'get_cwv_distribution',
+        status: 'refused_argument',
+        error_type: 'SchemaValidationError',
+        statusCode: 400,
+      });
+      expect(spans[1]).toMatchObject({
+        tool: 'get_cwv_distribution',
+        status: 'refused_argument',
+        error_type: 'SchemaValidationError',
+        statusCode: 400,
+      });
+      expect(spans[2]).toMatchObject({
+        tool: 'get_cwv_distribution',
+        status: 'success',
+        result_count: 1,
+      });
+      expect(spans[3]).toMatchObject({
+        tool: 'get_cwv_distribution',
+        status: 'success',
+        result_count: 1,
+      });
+
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
+    });
   });
 });
