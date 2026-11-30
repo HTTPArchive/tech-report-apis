@@ -1,5 +1,5 @@
 import { firestore, firestoreOld, bigquery } from './db.js';
-import { parseRankParam } from './helpers.js';
+import { parseRankParam, isValidIsoDate } from './helpers.js';
 import {
   getLatestDate,
   validateArrayParameter,
@@ -164,6 +164,12 @@ export const queryReport = async (reportType, params = {}) => {
 };
 
 export const queryCWVDistribution = async ({ technology, date, geo = 'ALL', rank = null }) => {
+  if (date && date !== 'latest' && !isValidIsoDate(date)) {
+    const err = new Error('Invalid date parameter, expected YYYY-MM-DD or "latest".');
+    err.statusCode = 400;
+    throw err;
+  }
+
   if (!date || date === 'latest') {
     date = await getLatestDate(firestoreOld, 'core_web_vitals');
   }

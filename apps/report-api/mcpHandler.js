@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { logger } from '@httparchive/shared';
+import { isValidIsoDate } from './utils/helpers.js';
 import {
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
@@ -178,7 +179,14 @@ export const createMcpServer = (analytics = null) => {
     {
       ...agentIntentContext,
       technology: z.string().describe('Comma-separated technology names (e.g. "WordPress" or "Wix,WordPress")'),
-      date: z.string().describe('Crawl date in YYYY-MM-DD format (e.g. "2026-02-01")'),
+      date: z
+        .string()
+        .regex(/^(latest|\d{4}-\d{2}-\d{2})$/, 'Invalid date format. Expected YYYY-MM-DD (e.g. "2026-02-01") or "latest".')
+        .refine((val) => val === 'latest' || isValidIsoDate(val), {
+          message: 'Invalid calendar date. Expected YYYY-MM-DD (e.g. "2026-02-01") or "latest".',
+        })
+        .optional()
+        .describe('Crawl date in YYYY-MM-DD format (e.g. "2026-02-01") or "latest" for the most recent crawl. Defaults to "latest"'),
       geo: z.string().optional().describe('Geographic filter — a country name (e.g. "United States of America") or "ALL" for global data. Defaults to "ALL"'),
       rank: z.string().optional().describe('Traffic rank segment (e.g. "Top 1k", "Top 10k", "Top 100k", "Top 1M", "Top 10M", "ALL"). Call list_ranks to see available options. Defaults to "ALL"'),
     },

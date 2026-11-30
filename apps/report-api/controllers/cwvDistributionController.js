@@ -1,4 +1,5 @@
 import { queryCWVDistribution } from '../utils/reportService.js';
+import { isValidIsoDate } from '../utils/helpers.js';
 import {
   handleControllerError,
   generateETag,
@@ -21,7 +22,7 @@ export const listCWVDistributionData = async (req, res) => {
 
     const errors = [];
     if (!params.technology) errors.push(['technology', 'missing technology parameter']);
-    if (params.date && params.date !== 'latest' && !/^\d{4}-\d{2}-\d{2}$/.test(params.date)) {
+    if (params.date && params.date !== 'latest' && !isValidIsoDate(params.date)) {
       errors.push(['date', 'invalid date parameter, expected YYYY-MM-DD or "latest"']);
     }
     if (errors.length > 0) {
