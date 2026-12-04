@@ -1,5 +1,5 @@
 import { firestore, firestoreOld, bigquery } from './db.js';
-import { parseRankParam, isValidIsoDate } from './helpers.js';
+import { parseRankParam, isValidIsoDate, parseLimitParam, parseFieldsParam } from './helpers.js';
 import {
   getLatestDate,
   validateArrayParameter,
@@ -52,17 +52,18 @@ export const queryTechnologies = async (params = {}) => {
     query = query.orderBy('origins.mobile', 'desc');
   }
 
+  const requestedFields = hasCustomFields ? parseFieldsParam(params.fields) : [];
   if (isOnlyNames) {
     query = query.select('technology');
-  } else if (hasCustomFields) {
-    const requestedFields = params.fields.split(',').map(f => f.trim());
+  } else if (requestedFields.length > 0) {
     query = query.select(...requestedFields);
   } else {
     query = query.select('technology', 'category', 'description', 'icon', 'origins');
   }
 
-  if (params.limit) {
-    query = query.limit(parseInt(params.limit, 10));
+  const limit = parseLimitParam(params.limit);
+  if (limit !== null) {
+    query = query.limit(limit);
   }
 
   const snapshot = await query.get();
@@ -96,15 +97,16 @@ export const queryCategories = async (params = {}) => {
     query = query.orderBy('origins.mobile', 'desc');
   }
 
+  const requestedFields = hasCustomFields ? parseFieldsParam(params.fields) : [];
   if (isOnlyNames) {
     query = query.select('category');
-  } else if (hasCustomFields) {
-    const requestedFields = params.fields.split(',').map(f => f.trim());
+  } else if (requestedFields.length > 0) {
     query = query.select(...requestedFields);
   }
 
-  if (params.limit) {
-    query = query.limit(parseInt(params.limit, 10));
+  const limit = parseLimitParam(params.limit);
+  if (limit !== null) {
+    query = query.limit(limit);
   }
 
   const snapshot = await query.get();
@@ -409,8 +411,10 @@ export const queryVersions = async (params = {}) => {
   }
 
   if (params.fields) {
-    const requestedFields = params.fields.split(',').map(f => f.trim());
-    query = query.select(...requestedFields);
+    const requestedFields = parseFieldsParam(params.fields);
+    if (requestedFields.length > 0) {
+      query = query.select(...requestedFields);
+    }
   }
 
   const snapshot = await query.get();

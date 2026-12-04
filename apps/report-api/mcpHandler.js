@@ -50,7 +50,7 @@ export const createMcpServer = (analytics = null) => {
       technology: z.string().optional().describe('Comma-separated technology names to filter by (e.g. "WordPress,Drupal")'),
       category: z.string().optional().describe('Comma-separated category names to filter by (e.g. "CMS,CDN")'),
       sort: z.enum(['name']).optional().describe('Sort results by "name" (defaults to popularity)'),
-      limit: z.number().optional().describe('Limit the number of results returned'),
+      limit: z.number().int().positive().optional().describe('Limit the number of results returned (positive integer)'),
     },
     async ({ technology, category, sort, limit }, extra) => {
       const data = await queryTechnologies({ technology, category, sort, limit });
@@ -65,7 +65,7 @@ export const createMcpServer = (analytics = null) => {
       ...agentIntentContext,
       category: z.string().optional().describe('Comma-separated category names to filter results'),
       sort: z.enum(['name']).optional().describe('Sort results by "name" (defaults to popularity)'),
-      limit: z.number().optional().describe('Limit the number of results returned'),
+      limit: z.number().int().positive().optional().describe('Limit the number of results returned (positive integer)'),
     },
     async ({ category, sort, limit }, extra) => {
       const data = await queryCategories({ category, sort, limit });

@@ -1,5 +1,11 @@
 import { describe, it, expect } from '@jest/globals';
-import { convertToArray, parseRankParam, isValidIsoDate } from '../utils/helpers.js';
+import {
+  convertToArray,
+  parseRankParam,
+  isValidIsoDate,
+  parseLimitParam,
+  parseFieldsParam,
+} from '../utils/helpers.js';
 
 describe('convertToArray', () => {
   it('should return an empty array for empty string', () => {
@@ -30,6 +36,14 @@ describe('convertToArray', () => {
 
   it('should preserve spaces around commas without trimming', () => {
     expect(convertToArray('a, b ,c ')).toEqual(['a', ' b ', 'c ']);
+  });
+
+  it('should not throw URIError on literal percent characters', () => {
+    expect(convertToArray('100%')).toEqual(['100%']);
+  });
+
+  it('should flatten arrays from repeated query parameters', () => {
+    expect(convertToArray(['WordPress', 'Drupal,Wix'])).toEqual(['WordPress', 'Drupal', 'Wix']);
   });
 });
 
@@ -86,5 +100,55 @@ describe('isValidIsoDate', () => {
     expect(isValidIsoDate('2026-02-30')).toBe(false);
     expect(isValidIsoDate('2025-02-29')).toBe(false);
     expect(isValidIsoDate('2026-13-01')).toBe(false);
+  });
+});
+
+describe('parseLimitParam', () => {
+  it('should return null when omitted or empty', () => {
+    expect(parseLimitParam(undefined)).toBeNull();
+    expect(parseLimitParam(null)).toBeNull();
+    expect(parseLimitParam('')).toBeNull();
+  });
+
+  it('should parse valid positive integers', () => {
+    expect(parseLimitParam('10')).toBe(10);
+    expect(parseLimitParam(10)).toBe(10);
+    expect(parseLimitParam(' 5 ')).toBe(5);
+  });
+
+  it('should throw 400 error for invalid, zero, negative, or array limits', () => {
+    for (const bad of ['abc', '-1', '0', 0, -1, 1.5, NaN, ['1', '2']]) {
+      expect(() => parseLimitParam(bad)).toThrow(/Invalid limit parameter/);
+      try {
+        parseLimitParam(bad);
+      } catch (err) {
+        expect(err.statusCode).toBe(400);
+      }
+    }
+  });
+});
+
+describe('parseFieldsParam', () => {
+  it('should return empty array when omitted or empty', () => {
+    expect(parseFieldsParam(undefined)).toEqual([]);
+    expect(parseFieldsParam(null)).toEqual([]);
+    expect(parseFieldsParam('')).toEqual([]);
+  });
+
+  it('should parse comma-separated strings, arrays, and dotted paths', () => {
+    expect(parseFieldsParam('technology')).toEqual(['technology']);
+    expect(parseFieldsParam('technology,origins.mobile')).toEqual(['technology', 'origins.mobile']);
+    expect(parseFieldsParam(['technology', 'category, icon'])).toEqual(['technology', 'category', 'icon']);
+  });
+
+  it('should throw 400 error for reserved or invalid field names', () => {
+    for (const bad of ['__proto__', '__name__', 'constructor', 'a..b', 'foo/bar']) {
+      expect(() => parseFieldsParam(bad)).toThrow(/Invalid fields parameter/);
+      try {
+        parseFieldsParam(bad);
+      } catch (err) {
+        expect(err.statusCode).toBe(400);
+      }
+    }
   });
 });

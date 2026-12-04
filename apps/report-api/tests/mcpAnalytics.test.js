@@ -604,5 +604,36 @@ describe('MCP Analytics Functional Core & End-to-End Telemetry', () => {
       logSpy.mockRestore();
       errorSpy.mockRestore();
     });
+
+    it('refuses negative limit in search_technologies without calling queryTechnologies or logging ERROR', async () => {
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      await runMcpExchange({
+        body: {
+          jsonrpc: '2.0',
+          id: 20,
+          method: 'tools/call',
+          params: {
+            name: 'search_technologies',
+            arguments: { technology: 'WordPress', limit: -1 },
+          },
+        },
+      });
+
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(mockQueryTechnologies).not.toHaveBeenCalled();
+
+      const [span] = extractMcpSpans(logSpy);
+      expect(span).toMatchObject({
+        tool: 'search_technologies',
+        status: 'refused_argument',
+        error_type: 'SchemaValidationError',
+        statusCode: 400,
+      });
+
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
+    });
   });
 });

@@ -208,6 +208,26 @@ describe('API Routes', () => {
       expect(res.body.errors[0].error).toContain('Too many values specified for category');
     });
 
+    it('should return 400 when limit is non-numeric or negative', async () => {
+      for (const badLimit of ['abc', '-1', '0']) {
+        const res = await request(app).get(`/v1/technologies?limit=${badLimit}`);
+        expect(res.statusCode).toEqual(400);
+        expect(res.body.errors[0].error).toContain('Invalid limit parameter');
+      }
+    });
+
+    it('should support repeated fields query parameters', async () => {
+      const res = await request(app).get('/v1/technologies?fields=technology&fields=category');
+      expect(res.statusCode).toEqual(200);
+      expect(Array.isArray(res.body)).toBe(true);
+    });
+
+    it('should return 400 for reserved Firestore field names like __proto__', async () => {
+      const res = await request(app).get('/v1/technologies?fields=__proto__');
+      expect(res.statusCode).toEqual(400);
+      expect(res.body.errors[0].error).toContain('Invalid fields parameter');
+    });
+
     it('should handle CORS preflight requests', async () => {
       const res = await request(app)
         .options('/v1/technologies')
@@ -243,6 +263,14 @@ describe('API Routes', () => {
       const res = await request(app).get('/v1/categories?category=CMS&fields=category');
       expect(res.statusCode).toEqual(200);
       expect(Array.isArray(res.body)).toBe(true);
+    });
+
+    it('should return 400 when limit is non-numeric or negative', async () => {
+      for (const badLimit of ['abc', '-1']) {
+        const res = await request(app).get(`/v1/categories?limit=${badLimit}`);
+        expect(res.statusCode).toEqual(400);
+        expect(res.body.errors[0].error).toContain('Invalid limit parameter');
+      }
     });
 
     it('should handle CORS preflight requests', async () => {
@@ -348,6 +376,12 @@ describe('API Routes', () => {
       const res3 = await request(app).get('/v1/adoption?technology=WordPress&geo=&rank=');
       expect(res3.statusCode).toEqual(200);
       expect(Array.isArray(res3.body)).toBe(true);
+    });
+
+    it('should handle percent characters in technology parameter without URIError', async () => {
+      const res = await request(app).get('/v1/adoption?technology=100%25&start=latest');
+      expect(res.statusCode).toEqual(200);
+      expect(Array.isArray(res.body)).toBe(true);
     });
 
     it('should handle CORS preflight requests', async () => {
