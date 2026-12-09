@@ -9,7 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const GCS_BUCKET = process.env.GCS_BUCKET_NAME || 'httparchive';
-const CACHE_LIFETIME = 1000 * 60 * 60 * 3; // 3 hours
+const CACHE_LIFETIME = 1000 * 60 * 5; // 5 minutes
 
 let gcs;
 let bucket;
