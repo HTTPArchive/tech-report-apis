@@ -45,7 +45,7 @@ const sendValidationError = (res, errors) => {
 
 // Cache for latest dates to reduce Firestore reads
 const latestDateCache = new Map();
-const LATEST_DATE_TTL = 10 * 60 * 1000; // 10 minutes in milliseconds
+const LATEST_DATE_TTL = 5 * 60 * 1000; // 5 minutes in milliseconds
 
 /**
  * Get the latest date from a collection

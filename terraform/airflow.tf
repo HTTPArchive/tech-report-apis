@@ -18,10 +18,26 @@ resource "google_project_iam_member" "composer_pipeline_roles" {
     "roles/dataform.editor",
     "roles/storage.objectUser",
     "roles/pubsub.subscriber",
+    "roles/run.viewer",
   ])
 
   project = var.project
   role    = each.value
+  member  = "serviceAccount:${google_service_account.composer.email}"
+}
+
+# Least-privilege custom role for Cloud CDN cache invalidation
+resource "google_project_iam_custom_role" "cdn_cache_invalidator" {
+  project     = var.project
+  role_id     = "cdnCacheInvalidator"
+  title       = "Cloud CDN Cache Invalidator"
+  description = "Allows invalidating Cloud CDN cache entries on URL maps"
+  permissions = ["compute.urlMaps.invalidateCache"]
+}
+
+resource "google_project_iam_member" "composer_cdn_invalidator" {
+  project = var.project
+  role    = google_project_iam_custom_role.cdn_cache_invalidator.id
   member  = "serviceAccount:${google_service_account.composer.email}"
 }
 
