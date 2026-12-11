@@ -97,6 +97,7 @@ jest.unstable_mockModule('../utils/db.js', () => {
 // Import app after mocking
 const { app: handleRequest } = await import('../index.js');
 const { bigquery } = await import('../utils/db.js');
+const { clearCWVDistributionCache } = await import('../utils/reportService.js');
 import { getTestServer } from '@google-cloud/functions-framework/testing';
 const app = getTestServer('app');
 
@@ -1068,6 +1069,11 @@ describe('API Routes', () => {
   });
 
   describe('GET /v1/cwv-distribution', () => {
+    beforeEach(() => {
+      clearCWVDistributionCache();
+      bigquery.query.mockClear();
+    });
+
     it('should return 400 when technology is missing', async () => {
       const res = await request(app).get('/v1/cwv-distribution?date=2026-02-01');
       expect(res.statusCode).toEqual(400);
@@ -1203,6 +1209,97 @@ describe('API Routes', () => {
       expect(query).toContain('ARRAY_AGG(');
       expect(query).toContain('UNNEST(g.buckets)');
       expect(query).not.toContain('COUNT(DISTINCT root_page');
+    });
+
+    it('should cache results in memory and normalize technology order', async () => {
+      const firstRes = await request(app).get('/v1/cwv-distribution?technology=Wix,WordPress&date=2026-02-01');
+      const secondRes = await request(app).get('/v1/cwv-distribution?technology=WordPress,Wix&date=2026-02-01');
+      expect(firstRes.statusCode).toEqual(200);
+      expect(secondRes.statusCode).toEqual(200);
+      expect(secondRes.body).toEqual(firstRes.body);
+      expect(bigquery.query).toHaveBeenCalledTimes(1);
+    });
+
+    it('should coalesce concurrent identical requests into a single BigQuery query', async () => {
+      let resolveQuery;
+      const deferred = new Promise((resolve) => {
+        resolveQuery = resolve;
+      });
+      bigquery.query.mockImplementationOnce(() => deferred);
+
+      const req1 = request(app).get('/v1/cwv-distribution?technology=Wix&date=2026-02-01').then((r) => r);
+      const req2 = request(app).get('/v1/cwv-distribution?technology=Wix&date=2026-02-01').then((r) => r);
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(bigquery.query).toHaveBeenCalledTimes(1);
+
+      resolveQuery([[{ geo: 'ALL', client: 'mobile', technology: 'Wix', loading_bucket: 0 }]]);
+      const [res1, res2] = await Promise.all([req1, req2]);
+      expect(res1.statusCode).toEqual(200);
+      expect(res2.statusCode).toEqual(200);
+      expect(res1.body).toEqual(res2.body);
+    });
+
+    it('should shed excess concurrent requests with 429 when concurrency and queue are saturated', async () => {
+      const resolvers = [];
+      bigquery.query.mockImplementation(() => new Promise((resolve) => {
+        resolvers.push(resolve);
+      }));
+
+      try {
+        // Default max concurrency (3) + max queue (12) = 15 allowed in-flight/queued; 16th sheds with 429
+        const requests = Array.from({ length: 16 }, (_, i) =>
+          request(app).get(`/v1/cwv-distribution?technology=Tech${i}&date=2026-02-01`).then((r) => r)
+        );
+
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(bigquery.query).toHaveBeenCalledTimes(3);
+
+        // Unblock all active and queued queries
+        while (resolvers.length > 0) {
+          const resolve = resolvers.shift();
+          resolve([[{ geo: 'ALL', client: 'mobile', loading_bucket: 0 }]]);
+          await new Promise((resolveTick) => setTimeout(resolveTick, 5));
+        }
+
+        const responses = await Promise.all(requests);
+        const statuses = responses.map((r) => r.statusCode);
+        expect(statuses.filter((s) => s === 429)).toHaveLength(1);
+        expect(statuses.filter((s) => s === 200)).toHaveLength(15);
+      } finally {
+        bigquery.query.mockResolvedValue([[
+          {
+            geo: 'ALL',
+            client: 'mobile',
+            technology: 'Wix',
+            loading_bucket: 0,
+            inp_bucket: 0,
+            cls_bucket: 0,
+            lcp_origins: 100,
+            inp_origins: 95,
+            cls_origins: 90,
+            fcp_origins: 110,
+            ttfb_origins: 85,
+            lcp_sn_origins: 80,
+            inp_sn_origins: 75,
+            cls_sn_origins: 70
+          }
+        ]]);
+      }
+    });
+
+    it('should return 504 when BigQuery cancels the job due to timeout', async () => {
+      const timeoutErr = new Error('Job execution was cancelled: Job timed out after 1 min 30 sec');
+      timeoutErr.code = 499;
+      timeoutErr.errors = [{ reason: 'stopped', message: timeoutErr.message }];
+      bigquery.query.mockRejectedValueOnce(timeoutErr);
+
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const res = await request(app).get('/v1/cwv-distribution?technology=Wix&date=2026-02-01');
+      errorSpy.mockRestore();
+
+      expect(res.statusCode).toEqual(504);
+      expect(res.body).toHaveProperty('errors');
     });
   });
 

@@ -635,5 +635,39 @@ describe('MCP Analytics Functional Core & End-to-End Telemetry', () => {
       logSpy.mockRestore();
       errorSpy.mockRestore();
     });
+
+    it('classifies 429 rate-limit errors in get_cwv_distribution as rate_limited without logging ERROR', async () => {
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const rateLimitErr = new Error('Too many concurrent CWV distribution queries. Please retry shortly.');
+      rateLimitErr.name = 'RateLimitError';
+      rateLimitErr.statusCode = 429;
+      mockQueryCWVDistribution.mockRejectedValueOnce(rateLimitErr);
+
+      await runMcpExchange({
+        body: {
+          jsonrpc: '2.0',
+          id: 21,
+          method: 'tools/call',
+          params: {
+            name: 'get_cwv_distribution',
+            arguments: { technology: 'WordPress', date: '2026-10-01' },
+          },
+        },
+      });
+
+      expect(errorSpy).not.toHaveBeenCalled();
+
+      const [span] = extractMcpSpans(logSpy);
+      expect(span).toMatchObject({
+        tool: 'get_cwv_distribution',
+        status: 'rate_limited',
+        error_type: 'RateLimitError',
+        statusCode: 429,
+      });
+
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
+    });
   });
 });
