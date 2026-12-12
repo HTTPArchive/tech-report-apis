@@ -495,6 +495,14 @@ export const classifyMcpOutcome = ({
           statusCode: 400,
         };
       }
+      if (code === 429) {
+        return {
+          status: 'rate_limited',
+          error_type: thrownError.name || 'RateLimitError',
+          error_message: truncateString(thrownError.message || 'Too many concurrent requests', 256),
+          statusCode: 429,
+        };
+      }
       return {
         status: 'error_thrown',
         error_type: thrownError.name || 'Error',

@@ -11,6 +11,84 @@ const CWV_DISTRIBUTION_TIMEOUT_MS = Number(process.env.BQ_CWV_TIMEOUT_MS) || 900
 const CWV_DISTRIBUTION_MAX_BYTES_BILLED = String(
   Number(process.env.BQ_CWV_MAX_BYTES_BILLED) || 50 * 1024 ** 3
 );
+const CWV_DISTRIBUTION_CACHE_TTL_MS = Number(process.env.BQ_CWV_CACHE_TTL_MS) || 15 * 60 * 1000;
+const CWV_DISTRIBUTION_CACHE_MAX_ENTRIES = Number(process.env.BQ_CWV_CACHE_MAX_ENTRIES) || 200;
+const CWV_DISTRIBUTION_MAX_CONCURRENCY = Number(process.env.BQ_CWV_MAX_CONCURRENCY) || 3;
+const CWV_DISTRIBUTION_MAX_QUEUE = Number(process.env.BQ_CWV_MAX_QUEUE) || 12;
+
+const cwvDistributionCache = new Map();
+const cwvDistributionInFlight = new Map();
+let cwvActiveQueries = 0;
+const cwvWaitQueue = [];
+
+const buildCWVDistributionCacheKey = ({ date, allTechnologies, technologies, geo, rankParam }) => {
+  const normalizedTech = allTechnologies
+    ? 'ALL'
+    : [...new Set(technologies)].sort().join(',');
+  return JSON.stringify([date, normalizedTech, geo, rankParam ?? 'ALL']);
+};
+
+const getCachedCWVDistribution = (cacheKey) => {
+  const entry = cwvDistributionCache.get(cacheKey);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    cwvDistributionCache.delete(cacheKey);
+    return null;
+  }
+  // Refresh insertion order for LRU eviction
+  cwvDistributionCache.delete(cacheKey);
+  cwvDistributionCache.set(cacheKey, entry);
+  return entry.rows;
+};
+
+const setCachedCWVDistribution = (cacheKey, rows) => {
+  if (cwvDistributionCache.has(cacheKey)) {
+    cwvDistributionCache.delete(cacheKey);
+  } else if (cwvDistributionCache.size >= CWV_DISTRIBUTION_CACHE_MAX_ENTRIES) {
+    const oldestKey = cwvDistributionCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cwvDistributionCache.delete(oldestKey);
+    }
+  }
+  cwvDistributionCache.set(cacheKey, {
+    rows,
+    expiresAt: Date.now() + CWV_DISTRIBUTION_CACHE_TTL_MS,
+  });
+};
+
+const acquireCWVSlot = async () => {
+  if (cwvActiveQueries < CWV_DISTRIBUTION_MAX_CONCURRENCY) {
+    cwvActiveQueries += 1;
+    return;
+  }
+  if (cwvWaitQueue.length >= CWV_DISTRIBUTION_MAX_QUEUE) {
+    const err = new Error('Too many concurrent CWV distribution queries. Please retry shortly.');
+    err.name = 'RateLimitError';
+    err.statusCode = 429;
+    throw err;
+  }
+  await new Promise((resolve) => {
+    cwvWaitQueue.push(resolve);
+  });
+};
+
+const releaseCWVSlot = () => {
+  if (cwvWaitQueue.length > 0) {
+    const nextResolve = cwvWaitQueue.shift();
+    nextResolve();
+    return;
+  }
+  if (cwvActiveQueries > 0) {
+    cwvActiveQueries -= 1;
+  }
+};
+
+export const clearCWVDistributionCache = () => {
+  cwvDistributionCache.clear();
+  cwvDistributionInFlight.clear();
+  cwvActiveQueries = 0;
+  cwvWaitQueue.length = 0;
+};
 
 const REPORT_CONFIGS = new Map([
   ['adoption', { table: 'adoption', dataField: 'adoption' }],
@@ -185,6 +263,24 @@ export const queryCWVDistribution = async ({ technology, date, geo = 'ALL', rank
   const isAllGeo = normalizedGeo === 'ALL';
   const techColumn = allTechnologies ? '' : 'technology,';
 
+  const cacheKey = buildCWVDistributionCacheKey({
+    date,
+    allTechnologies,
+    technologies,
+    geo: normalizedGeo,
+    rankParam,
+  });
+
+  const cachedRows = getCachedCWVDistribution(cacheKey);
+  if (cachedRows !== null) {
+    return cachedRows;
+  }
+
+  const existingPromise = cwvDistributionInFlight.get(cacheKey);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
   const metricsQuery = isAllGeo
     ? `SELECT
     'ALL' AS geo,
@@ -344,28 +440,49 @@ ORDER BY
   g.technology,
   bucket`;
 
-  const [rows] = await bigquery.query({
-    query,
-    reservation: 'none',
-    jobTimeoutMs: CWV_DISTRIBUTION_TIMEOUT_MS,
-    timeoutMs: CWV_DISTRIBUTION_TIMEOUT_MS,
-    maximumBytesBilled: CWV_DISTRIBUTION_MAX_BYTES_BILLED,
-    params: {
-      ...(!allTechnologies && { technologies }),
-      date,
-      ...(!isAllGeo && { geo: normalizedGeo }),
-      ...(rankParam !== null && { rank: rankParam }),
-    },
-    types: {
-      ...(!allTechnologies && { technologies: ['STRING'] }),
-      date: 'STRING',
-      ...(!isAllGeo && { geo: 'STRING' }),
-      ...(rankParam !== null && { rank: 'INT64' }),
-    },
-    labels: { source: 'cwv-distribution' },
+  const inFlightPromise = (async () => {
+    await acquireCWVSlot();
+    try {
+      const [rows] = await bigquery.query({
+        query,
+        reservation: 'none',
+        jobTimeoutMs: CWV_DISTRIBUTION_TIMEOUT_MS,
+        timeoutMs: CWV_DISTRIBUTION_TIMEOUT_MS,
+        maximumBytesBilled: CWV_DISTRIBUTION_MAX_BYTES_BILLED,
+        params: {
+          ...(!allTechnologies && { technologies }),
+          date,
+          ...(!isAllGeo && { geo: normalizedGeo }),
+          ...(rankParam !== null && { rank: rankParam }),
+        },
+        types: {
+          ...(!allTechnologies && { technologies: ['STRING'] }),
+          date: 'STRING',
+          ...(!isAllGeo && { geo: 'STRING' }),
+          ...(rankParam !== null && { rank: 'INT64' }),
+        },
+        labels: { source: 'cwv-distribution' },
+      });
+
+      setCachedCWVDistribution(cacheKey, rows);
+      return rows;
+    } catch (error) {
+      const isTimeout = error?.code === 499
+        || error?.errors?.some?.((e) => e.reason === 'stopped')
+        || /timed out/i.test(error?.message || '');
+      if (isTimeout && error && typeof error === 'object' && error.statusCode === undefined) {
+        error.statusCode = 504;
+      }
+      throw error;
+    } finally {
+      releaseCWVSlot();
+    }
+  })().finally(() => {
+    cwvDistributionInFlight.delete(cacheKey);
   });
 
-  return rows;
+  cwvDistributionInFlight.set(cacheKey, inFlightPromise);
+  return inFlightPromise;
 };
 
 export const queryRanks = async () => {
