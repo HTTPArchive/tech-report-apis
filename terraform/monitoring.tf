@@ -4,7 +4,6 @@ resource "google_monitoring_alert_policy" "dataform_service_error" {
   enabled      = true
   notification_channels = [
     "projects/${var.project}/notificationChannels/${var.notification_channel_id}",
-    google_monitoring_notification_channel.agent_pubsub.name,
   ]
   project  = var.project
   severity = "CRITICAL"
@@ -38,20 +37,11 @@ EOF
       ## Scope
       Internal IAM-authenticated Cloud Run v2 Service (`dataform-service`) handling BigQuery remote function export calls (`reports.run_export_job`).
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        timestamp,
-        severity,
-        COALESCE(JSON_VALUE(json_payload, '$.message'), text_payload) AS message,
-        JSON_VALUE(json_payload, '$.error') AS error
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE resource.type = 'cloud_run_revision'
-        AND STRING(resource.labels.service_name) = 'dataform-service'
-        AND severity IN ('ERROR', 'CRITICAL', 'WARNING')
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 6 HOUR)
-      ORDER BY timestamp DESC
-      LIMIT 50
+      ## Cloud Logging Filter
+      ```text
+      resource.type="cloud_run_revision"
+      AND resource.labels.service_name="dataform-service"
+      AND severity>=WARNING
       ```
 
       ## Playbook
@@ -67,7 +57,6 @@ resource "google_monitoring_alert_policy" "bigquery_export_error" {
   enabled      = true
   notification_channels = [
     "projects/${var.project}/notificationChannels/${var.notification_channel_id}",
-    google_monitoring_notification_channel.agent_pubsub.name,
   ]
   project  = var.project
   severity = "CRITICAL"
@@ -101,20 +90,11 @@ EOF
       ## Scope
       Cloud Run v2 Job (`bigquery-export`) exporting Tech Report tables from BigQuery to Firestore and GCS.
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        timestamp,
-        severity,
-        STRING(resource.labels.location) AS region,
-        COALESCE(JSON_VALUE(json_payload, '$.message'), text_payload) AS message
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE resource.type = 'cloud_run_job'
-        AND STRING(resource.labels.job_name) = 'bigquery-export'
-        AND severity IN ('ERROR', 'CRITICAL')
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 6 HOUR)
-      ORDER BY timestamp DESC
-      LIMIT 50
+      ## Cloud Logging Filter
+      ```text
+      resource.type="cloud_run_job"
+      AND resource.labels.job_name="bigquery-export"
+      AND severity>=ERROR
       ```
 
       ## Playbook
@@ -130,7 +110,6 @@ resource "google_monitoring_alert_policy" "dataform_workflow" {
   enabled      = true
   notification_channels = [
     "projects/${var.project}/notificationChannels/${var.notification_channel_id}",
-    google_monitoring_notification_channel.agent_pubsub.name,
   ]
   project  = var.project
   severity = "CRITICAL"
@@ -144,39 +123,25 @@ resource "google_monitoring_alert_policy" "dataform_workflow" {
       ## Scope
       Dataform `crawl-data` workflow invocation failures and Cloud Composer (`${var.composer_environment_name}`) Airflow scheduler or DAG processor failures.
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        timestamp,
-        resource.type,
-        severity,
-        COALESCE(JSON_VALUE(json_payload, '$.errorMessage'), text_payload) AS error_detail
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE (
-        (
-          resource.type = 'dataform.googleapis.com/Repository'
-          AND STRING(resource.labels.repository_id) = 'crawl-data'
-          AND JSON_VALUE(json_payload, '$.terminalState') = 'FAILED'
-        )
-        OR (
-          resource.type = 'cloud_composer_environment'
-          AND STRING(resource.labels.environment_name) = '${var.composer_environment_name}'
-          AND (
-            severity IN ('ERROR', 'CRITICAL')
-            OR (
-              log_id = 'airflow-scheduler'
-              AND (
-                CONTAINS_SUBSTR(text_payload, 'state=failed')
-                OR CONTAINS_SUBSTR(text_payload, 'Failed to import:')
-              )
-            )
-          )
-          AND (text_payload IS NULL OR NOT CONTAINS_SUBSTR(text_payload, 'before absl::InitializeLog()'))
-        )
+      ## Cloud Logging Filter
+      ```text
+      (
+        resource.type="dataform.googleapis.com/Repository"
+        AND resource.labels.repository_id="crawl-data"
+        AND jsonPayload.terminalState="FAILED"
       )
-      AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 12 HOUR)
-      ORDER BY timestamp DESC
-      LIMIT 50
+      OR (
+        resource.type="cloud_composer_environment"
+        AND resource.labels.environment_name="${var.composer_environment_name}"
+        AND (
+          severity>=ERROR
+          OR (
+            log_id("airflow-scheduler")
+            AND (textPayload:"state=failed" OR textPayload:"Failed to import:")
+          )
+        )
+        AND -textPayload:"before absl::InitializeLog()"
+      )
       ```
 
       ## Playbook
@@ -225,7 +190,6 @@ resource "google_monitoring_alert_policy" "dataform_workflow_complete" {
   enabled      = true
   notification_channels = [
     "projects/${var.project}/notificationChannels/${var.notification_channel_id}",
-    google_monitoring_notification_channel.agent_pubsub.name,
   ]
   project = var.project
   user_labels = {
@@ -261,20 +225,11 @@ EOF
       ## Scope
       Lifecycle `INFO` milestone emitted when Dataform `crawl-data` workflow finishes (`SUCCEEDED`).
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        timestamp,
-        JSON_VALUE(json_payload, '$.workflowInvocationId') AS invocation_id,
-        JSON_VALUE(json_payload, '$.workflowConfigId') AS workflow_config_id,
-        JSON_VALUE(json_payload, '$.terminalState') AS terminal_state
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE resource.type = 'dataform.googleapis.com/Repository'
-        AND STRING(resource.labels.repository_id) = 'crawl-data'
-        AND JSON_VALUE(json_payload, '$.terminalState') = 'SUCCEEDED'
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 6 HOUR)
-      ORDER BY timestamp DESC
-      LIMIT 10
+      ## Cloud Logging Filter
+      ```text
+      resource.type="dataform.googleapis.com/Repository"
+      AND resource.labels.repository_id="crawl-data"
+      AND jsonPayload.terminalState="SUCCEEDED"
       ```
 
       ## Playbook
@@ -289,7 +244,6 @@ resource "google_monitoring_alert_policy" "report_api_endpoint" {
   enabled      = true
   notification_channels = [
     "projects/${var.project}/notificationChannels/${var.notification_channel_id}",
-    google_monitoring_notification_channel.agent_pubsub.name,
   ]
   project  = var.project
   severity = "WARNING"
@@ -334,35 +288,16 @@ EOF
       ## Scope
       Unexpected 5xx/WARNING logs from `report-api-${var.environment}` Cloud Run or Cloud Load Balancer (excluding expected 4xx, Cloud Armor blocks, and known crawlers).
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        timestamp,
-        resource.type,
-        severity,
-        http_request.request_method AS method,
-        http_request.request_url AS url,
-        http_request.status AS status,
-        COALESCE(JSON_VALUE(json_payload, '$.message'), text_payload) AS message
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE (
-        (resource.type = 'cloud_run_revision' AND STRING(resource.labels.service_name) = 'report-api-${var.environment}')
-        OR (resource.type = 'http_load_balancer' AND STRING(resource.labels.backend_service_name) = 'report-api')
+      ## Cloud Logging Filter
+      ```text
+      (
+        (resource.type="cloud_run_revision" AND resource.labels.service_name="report-api-${var.environment}")
+        OR (resource.type="http_load_balancer" AND logName="projects/${var.project}/logs/requests" AND resource.labels.backend_service_name="report-api")
       )
-        AND severity IN ('WARNING', 'ERROR', 'CRITICAL')
-        AND (http_request.status IS NULL OR http_request.status >= 500)
-        AND COALESCE(JSON_VALUE(json_payload, '$.type'), '') != 'NodeRuntimeWarning'
-        AND COALESCE(JSON_VALUE(json_payload, '$.statusDetails'), '') NOT IN (
-          'denied_by_security_policy',
-          'body_denied_by_security_policy',
-          'handled_by_cloud_armor',
-          'response_from_cache',
-          'backend_timeout',
-          'rate_limited'
-        )
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 6 HOUR)
-      ORDER BY timestamp DESC
-      LIMIT 50
+      AND severity>=WARNING
+      AND -httpRequest.status=(400 OR 401 OR 403 OR 404 OR 405 OR 406 OR 408 OR 413 OR 415 OR 429 OR 499)
+      AND -jsonPayload.type="NodeRuntimeWarning"
+      AND -jsonPayload.statusDetails=("denied_by_security_policy" OR "body_denied_by_security_policy" OR "handled_by_cloud_armor" OR "response_from_cache" OR "backend_timeout" OR "rate_limited")
       ```
 
       ## Playbook
@@ -444,7 +379,6 @@ resource "google_monitoring_alert_policy" "report_api_slo_burn_rate" {
   enabled      = true
   notification_channels = [
     "projects/${var.project}/notificationChannels/${var.notification_channel_email_id}",
-    google_monitoring_notification_channel.agent_pubsub.name,
   ]
   project  = var.project
   severity = "CRITICAL"
@@ -461,23 +395,13 @@ resource "google_monitoring_alert_policy" "report_api_slo_burn_rate" {
       ## Scope
       `report-api-${var.environment}` 30-day windowed latency SLO (<1s) burn rate > 10x over 1h (excluding `/mcp` and `/v1/geo-breakdown`).
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        REGEXP_EXTRACT(http_request.request_url, r'https?://[^/]+(/[^?]*)') AS path,
-        COUNT(*) AS requests,
-        ROUND(AVG(COALESCE(http_request.latency.seconds, 0) * 1000.0 + COALESCE(http_request.latency.nanos, 0) / 1e6), 1) AS avg_ms,
-        COUNTIF(http_request.status >= 500) AS errors_5xx
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE resource.type = 'cloud_run_revision'
-        AND STRING(resource.labels.service_name) = 'report-api-${var.environment}'
-        AND log_id = 'run.googleapis.com/requests'
-        AND http_request IS NOT NULL
-        AND NOT REGEXP_CONTAINS(http_request.request_url, r'(?i)(/mcp|/v1/geo-breakdown)')
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 2 HOUR)
-      GROUP BY path
-      ORDER BY avg_ms DESC
-      LIMIT 20
+      ## Cloud Logging Filter
+      ```text
+      resource.type="cloud_run_revision"
+      AND resource.labels.service_name="report-api-${var.environment}"
+      AND logName="projects/${var.project}/logs/run.googleapis.com%2Frequests"
+      AND -httpRequest.requestUrl =~ "(?i)(/mcp|/v1/geo-breakdown)"
+      AND (httpRequest.latency >= "1s" OR httpRequest.status >= 500)
       ```
 
       ## Playbook
@@ -513,7 +437,6 @@ resource "google_monitoring_alert_policy" "deployment_error" {
   enabled      = true
   notification_channels = [
     "projects/${var.project}/notificationChannels/${var.notification_channel_id}",
-    google_monitoring_notification_channel.agent_pubsub.name,
   ]
   project  = var.project
   severity = "CRITICAL"
@@ -548,20 +471,11 @@ EOF
       ## Scope
       Cloud Build failures (`projects/httparchive/logs/cloudbuild`), primarily Wappalyzer `tech_upload.js` / `sync_icons.js` builds.
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        timestamp,
-        STRING(resource.labels.build_id) AS build_id,
-        severity,
-        text_payload
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE log_name = 'projects/${var.project}/logs/cloudbuild'
-        AND resource.type = 'build'
-        AND severity IN ('ERROR', 'CRITICAL')
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 12 HOUR)
-      ORDER BY timestamp DESC
-      LIMIT 50
+      ## Cloud Logging Filter
+      ```text
+      logName="projects/${var.project}/logs/cloudbuild"
+      AND resource.type="build"
+      AND severity>=ERROR
       ```
 
       ## Playbook
@@ -577,7 +491,6 @@ resource "google_monitoring_alert_policy" "queries_over_210tb" {
   enabled      = true
   notification_channels = [
     "projects/${var.project}/notificationChannels/${var.notification_channel_id}",
-    google_monitoring_notification_channel.agent_pubsub.name,
   ]
   project  = var.project
   severity = "WARNING"
@@ -592,26 +505,13 @@ resource "google_monitoring_alert_policy" "queries_over_210tb" {
       ## Scope
       External or ad-hoc BigQuery jobs scanning >= 210 TB (`totalBilledBytes`), excluding Dataform and `cloud-function` service accounts.
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        timestamp,
-        proto_payload.audit_log.authentication_info.principal_email AS principal,
-        ROUND(SAFE_CAST(JSON_VALUE(proto_payload.audit_log.metadata, '$.jobChange.job.jobStats.queryStats.totalBilledBytes') AS FLOAT64) / POW(1024, 4), 2) AS billed_tb
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE proto_payload.audit_log.service_name = 'bigquery.googleapis.com'
-        AND proto_payload.audit_log.method_name IN (
-          'google.cloud.bigquery.v2.JobService.InsertJob',
-          'google.cloud.bigquery.v2.JobService.Query'
-        )
-        AND JSON_VALUE(proto_payload.audit_log.metadata, '$.jobChange.job.jobStats.queryStats.totalBilledBytes') IS NOT NULL
-        AND proto_payload.audit_log.authentication_info.principal_email NOT IN (
-          '${var.dataform_service_account_email}',
-          '${var.function_identity}'
-        )
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 24 HOUR)
-      ORDER BY billed_tb DESC
-      LIMIT 20
+      ## Cloud Logging Filter
+      ```text
+      protoPayload.serviceName="bigquery.googleapis.com"
+      AND protoPayload.methodName="jobservice.jobcompleted"
+      AND protoPayload.serviceData.jobCompletedEvent.job.jobStatus.state="DONE"
+      AND -protoPayload.authenticationInfo.principalEmail="${var.dataform_service_account_email}"
+      AND -protoPayload.authenticationInfo.principalEmail="${var.function_identity}"
       ```
 
       ## Playbook
@@ -650,7 +550,6 @@ resource "google_monitoring_alert_policy" "bigquery_slot_usage" {
   enabled      = true
   notification_channels = [
     "projects/${var.project}/notificationChannels/${var.notification_channel_email_id}",
-    google_monitoring_notification_channel.agent_pubsub.name,
   ]
   project  = var.project
   severity = "WARNING"

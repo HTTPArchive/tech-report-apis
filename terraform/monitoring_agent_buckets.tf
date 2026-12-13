@@ -1,5 +1,5 @@
 # ------------------------------------------------------------------------------
-# Agent-Only Bucketed Alert Policies (INFO & WARNING Thresholds -> Pub/Sub)
+# Agent-Only Bucketed Alert Policies (INFO & WARNING Thresholds -> Cloud Monitoring MCP)
 # ------------------------------------------------------------------------------
 
 resource "google_monitoring_alert_policy" "mcp_agent_friction_info" {
@@ -7,7 +7,7 @@ resource "google_monitoring_alert_policy" "mcp_agent_friction_info" {
   project               = var.project
   combiner              = "OR"
   enabled               = true
-  notification_channels = [google_monitoring_notification_channel.agent_pubsub.name]
+  notification_channels = []
 
   user_labels = {
     domain      = "serving-api-mcp"
@@ -40,24 +40,12 @@ resource "google_monitoring_alert_policy" "mcp_agent_friction_info" {
       ## Scope
       External AI agents calling `https://cdn.httparchive.org/mcp` (or `/v1/mcp`) hit `missing_tool` or `refused_argument` (>5 occurrences in 1h).
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        JSON_VALUE(json_payload, '$.status') AS status,
-        JSON_VALUE(json_payload, '$.tool') AS tool,
-        JSON_VALUE(json_payload, '$.suggested_tool') AS suggested_tool,
-        SUBSTR(JSON_VALUE(json_payload, '$.error_message'), 1, 160) AS error_message,
-        COUNT(*) AS hits,
-        COUNT(DISTINCT JSON_VALUE(json_payload, '$.session_id')) AS sessions
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE resource.type = 'cloud_run_revision'
-        AND STRING(resource.labels.service_name) = 'report-api-${var.environment}'
-        AND JSON_VALUE(json_payload, '$.event_name') = 'mcp.server.operation'
-        AND JSON_VALUE(json_payload, '$.status') IN ('missing_tool', 'refused_argument')
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 6 HOUR)
-      GROUP BY 1, 2, 3, 4
-      ORDER BY hits DESC
-      LIMIT 20
+      ## Cloud Logging Filter
+      ```text
+      resource.type="cloud_run_revision"
+      AND resource.labels.service_name="report-api-${var.environment}"
+      AND jsonPayload.event_name="mcp.server.operation"
+      AND jsonPayload.status=("missing_tool" OR "refused_argument")
       ```
 
       ## Playbook
@@ -76,7 +64,7 @@ resource "google_monitoring_alert_policy" "mcp_server_errors_warning" {
   severity              = "WARNING"
   combiner              = "OR"
   enabled               = true
-  notification_channels = [google_monitoring_notification_channel.agent_pubsub.name]
+  notification_channels = []
 
   user_labels = {
     domain      = "serving-api-mcp"
@@ -109,22 +97,12 @@ resource "google_monitoring_alert_policy" "mcp_server_errors_warning" {
       ## Scope
       MCP server tool calls returning `error_result` or throwing unhandled exceptions (`error_thrown`) in `report-api-${var.environment}`.
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        timestamp,
-        JSON_VALUE(json_payload, '$.tool') AS tool,
-        JSON_VALUE(json_payload, '$.status') AS status,
-        JSON_VALUE(json_payload, '$.error_type') AS error_type,
-        JSON_VALUE(json_payload, '$.error_message') AS error_message
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE resource.type = 'cloud_run_revision'
-        AND STRING(resource.labels.service_name) = 'report-api-${var.environment}'
-        AND JSON_VALUE(json_payload, '$.event_name') = 'mcp.server.operation'
-        AND JSON_VALUE(json_payload, '$.status') IN ('error_result', 'error_thrown')
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 6 HOUR)
-      ORDER BY timestamp DESC
-      LIMIT 50
+      ## Cloud Logging Filter
+      ```text
+      resource.type="cloud_run_revision"
+      AND resource.labels.service_name="report-api-${var.environment}"
+      AND jsonPayload.event_name="mcp.server.operation"
+      AND jsonPayload.status=("error_result" OR "error_thrown")
       ```
 
       ## Playbook
@@ -169,7 +147,7 @@ resource "google_monitoring_alert_policy" "report_api_warnings_bucket" {
   severity              = "WARNING"
   combiner              = "OR"
   enabled               = true
-  notification_channels = [google_monitoring_notification_channel.agent_pubsub.name]
+  notification_channels = []
 
   user_labels = {
     domain      = "serving-api-mcp"
@@ -217,32 +195,22 @@ resource "google_monitoring_alert_policy" "report_api_warnings_bucket" {
       ## Scope
       Spike in `report-api-${var.environment}` application `WARNING` logs (excluding 4xx request logs and `NodeRuntimeWarning`) or Cloud Armor `rate_limited` responses (>25 in 1h).
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        COALESCE(JSON_VALUE(json_payload, '$.statusDetails'), severity) AS signal,
-        http_request.request_url AS url,
-        SUBSTR(COALESCE(JSON_VALUE(json_payload, '$.message'), text_payload), 1, 160) AS message,
-        COUNT(*) AS hits
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE (
-        (
-          resource.type = 'cloud_run_revision'
-          AND STRING(resource.labels.service_name) = 'report-api-${var.environment}'
-          AND severity = 'WARNING'
-          AND log_id != 'run.googleapis.com/requests'
-          AND COALESCE(JSON_VALUE(json_payload, '$.type'), '') != 'NodeRuntimeWarning'
-        )
-        OR (
-          resource.type = 'http_load_balancer'
-          AND STRING(resource.labels.backend_service_name) = 'report-api'
-          AND JSON_VALUE(json_payload, '$.statusDetails') = 'rate_limited'
-        )
+      ## Cloud Logging Filter
+      ```text
+      (
+        resource.type="cloud_run_revision"
+        AND resource.labels.service_name="report-api-${var.environment}"
+        AND severity=WARNING
+        AND -logName="projects/${var.project}/logs/run.googleapis.com%2Frequests"
+        AND -jsonPayload.statusCode=(400 OR 401 OR 403 OR 404 OR 405 OR 406 OR 408 OR 413 OR 415 OR 429 OR 499)
+        AND -jsonPayload.type="NodeRuntimeWarning"
       )
-      AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 6 HOUR)
-      GROUP BY 1, 2, 3
-      ORDER BY hits DESC
-      LIMIT 30
+      OR (
+        resource.type="http_load_balancer"
+        AND logName="projects/${var.project}/logs/requests"
+        AND resource.labels.backend_service_name="report-api"
+        AND jsonPayload.statusDetails="rate_limited"
+      )
       ```
 
       ## Playbook
@@ -277,7 +245,7 @@ resource "google_monitoring_alert_policy" "pipeline_warnings_bucket" {
   severity              = "WARNING"
   combiner              = "OR"
   enabled               = true
-  notification_channels = [google_monitoring_notification_channel.agent_pubsub.name]
+  notification_channels = []
 
   user_labels = {
     domain      = "pipeline"
@@ -310,21 +278,12 @@ resource "google_monitoring_alert_policy" "pipeline_warnings_bucket" {
       ## Scope
       Spike in `WARNING` logs from Cloud Composer (`${var.composer_environment_name}`) Airflow scheduler/workers (>20 in 1h).
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        log_name,
-        SUBSTR(COALESCE(text_payload, JSON_VALUE(json_payload, '$.message')), 1, 180) AS message,
-        COUNT(*) AS hits
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE resource.type = 'cloud_composer_environment'
-        AND STRING(resource.labels.environment_name) = '${var.composer_environment_name}'
-        AND severity = 'WARNING'
-        AND (text_payload IS NULL OR NOT CONTAINS_SUBSTR(text_payload, 'before absl::InitializeLog()'))
-        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 6 HOUR)
-      GROUP BY 1, 2
-      ORDER BY hits DESC
-      LIMIT 30
+      ## Cloud Logging Filter
+      ```text
+      resource.type="cloud_composer_environment"
+      AND resource.labels.environment_name="${var.composer_environment_name}"
+      AND severity=WARNING
+      AND -textPayload:"before absl::InitializeLog()"
       ```
 
       ## Playbook
@@ -365,7 +324,7 @@ resource "google_monitoring_alert_policy" "exports_warnings_bucket" {
   severity              = "WARNING"
   combiner              = "OR"
   enabled               = true
-  notification_channels = [google_monitoring_notification_channel.agent_pubsub.name]
+  notification_channels = []
 
   user_labels = {
     domain      = "exports"
@@ -413,23 +372,13 @@ resource "google_monitoring_alert_policy" "exports_warnings_bucket" {
       ## Scope
       Spike in `WARNING` logs from `dataform-service` or `bigquery-export` (>5 in 1h).
 
-      ## Agent Hydration Query
-      ```sql
-      SELECT
-        resource.type,
-        COALESCE(STRING(resource.labels.service_name), STRING(resource.labels.job_name)) AS workload,
-        SUBSTR(COALESCE(JSON_VALUE(json_payload, '$.message'), text_payload), 1, 180) AS message,
-        COUNT(*) AS hits
-      FROM `${var.project}.logs_default._AllLogs`
-      WHERE (
-        (resource.type = 'cloud_run_revision' AND STRING(resource.labels.service_name) = 'dataform-service')
-        OR (resource.type = 'cloud_run_job' AND STRING(resource.labels.job_name) = 'bigquery-export')
+      ## Cloud Logging Filter
+      ```text
+      (
+        (resource.type="cloud_run_revision" AND resource.labels.service_name="dataform-service")
+        OR (resource.type="cloud_run_job" AND resource.labels.job_name="bigquery-export")
       )
-      AND severity = 'WARNING'
-      AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 6 HOUR)
-      GROUP BY 1, 2, 3
-      ORDER BY hits DESC
-      LIMIT 30
+      AND severity=WARNING
       ```
 
       ## Playbook
