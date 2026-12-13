@@ -199,7 +199,7 @@ resource "google_monitoring_alert_policy" "report_api_warnings_bucket" {
   conditions {
     display_name = "Cloud Armor rate_limited > 25 in 1h"
     condition_threshold {
-      filter          = "metric.type=\"logging.googleapis.com/user/${google_logging_metric.report_api_warnings_count.name}\" resource.type=\"http_load_balancer\""
+      filter          = "metric.type=\"logging.googleapis.com/user/${google_logging_metric.report_api_warnings_count.name}\" resource.type=\"l7_lb_rule\""
       comparison      = "COMPARISON_GT"
       threshold_value = 25
       duration        = "0s"
