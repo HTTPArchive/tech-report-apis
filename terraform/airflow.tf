@@ -1,6 +1,10 @@
+locals {
+  composer_airflow_major_version = regex("-airflow-([0-9]+)", var.composer_image_version)[0]
+}
+
 resource "google_service_account" "composer" {
   account_id   = var.composer_service_account_id
-  display_name = "Cloud Composer Service Account for ${var.composer_environment_name}"
+  display_name = "Cloud Composer Service Account for ${var.composer_environment_name} (Airflow ${local.composer_airflow_major_version})"
   project      = var.project
 }
 
@@ -62,6 +66,15 @@ resource "google_composer_environment" "airflow" {
   name    = var.composer_environment_name
   project = var.project
   region  = var.region
+
+  # Cloud Composer does not permit in-place upgrades across Airflow major versions.
+  # Tying replacement to the major version in the Composer SA display_name forces a
+  # clean destroy-and-recreate on major bumps while keeping minor/build upgrades in-place.
+  lifecycle {
+    replace_triggered_by = [
+      google_service_account.composer.display_name,
+    ]
+  }
 
   config {
     environment_size = "ENVIRONMENT_SIZE_SMALL"
