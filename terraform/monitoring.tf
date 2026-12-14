@@ -485,65 +485,6 @@ EOF
   }
 }
 
-resource "google_monitoring_alert_policy" "queries_over_210tb" {
-  combiner     = "OR"
-  display_name = "Queries >210TB"
-  enabled      = true
-  notification_channels = [
-    "projects/${var.project}/notificationChannels/${var.notification_channel_id}",
-  ]
-  project  = var.project
-  severity = "WARNING"
-  user_labels = {
-    domain      = "finops-infra"
-    target_repo = "dataform"
-  }
-
-  documentation {
-    mime_type = "text/markdown"
-    content   = <<-EOT
-      ## Scope
-      External or ad-hoc BigQuery jobs scanning >= 210 TB (`totalBilledBytes`), excluding Dataform and `cloud-function` service accounts.
-
-      ## Cloud Logging Filter
-      ```text
-      protoPayload.serviceName="bigquery.googleapis.com"
-      AND protoPayload.methodName="jobservice.jobcompleted"
-      AND protoPayload.serviceData.jobCompletedEvent.job.jobStatus.state="DONE"
-      AND -protoPayload.authenticationInfo.principalEmail="${var.dataform_service_account_email}"
-      AND -protoPayload.authenticationInfo.principalEmail="${var.function_identity}"
-      ```
-
-      ## Playbook
-      - Track anomalous public/internal scan spikes; if caused by HTTP Archive docs/plugin examples, propose query optimizations in `HTTPArchive/httparchive-plugin` or `HTTPArchive/httparchive.org`.
-    EOT
-  }
-
-  alert_strategy {
-    notification_prompts = ["OPENED"]
-    notification_rate_limit {
-      period = "3600s"
-    }
-    auto_close = "1800s"
-  }
-
-  conditions {
-    display_name = "Log match condition"
-    condition_matched_log {
-      filter           = <<EOF
-protoPayload.serviceName="bigquery.googleapis.com"
-protoPayload.methodName="jobservice.jobcompleted"
-protoPayload.serviceData.jobCompletedEvent.job.jobStatus.state="DONE"
-CAST(protoPayload.serviceData.jobCompletedEvent.job.jobStatistics.totalBilledBytes, INT64)>=(230897441832960) -- 1024*1024*1024*1024*210 or 210TB
--protoPayload.authenticationInfo.principalEmail="service-226352634162@gcp-sa-dataform.iam.gserviceaccount.com"
--protoPayload.authenticationInfo.principalEmail="cloud-function@httparchive.iam.gserviceaccount.com"
---(protoPayload.authenticationInfo.principalEmail=~"@httparchive.org" OR protoPayload.authenticationInfo.principalEmail=~"@google.com" OR protoPayload.authenticationInfo.principalEmail=~".iam.gserviceaccount.com")
-EOF
-      label_extractors = {}
-    }
-  }
-}
-
 resource "google_monitoring_alert_policy" "bigquery_slot_usage" {
   combiner     = "OR"
   display_name = "Slot Usage - Reservation projects/httparchive/locations/US/reservations/enterprise Slot Usage Too High"
