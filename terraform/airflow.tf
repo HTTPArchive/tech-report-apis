@@ -92,7 +92,7 @@ resource "google_composer_environment" "airflow" {
       }
       triggerer {
         cpu       = 0.5
-        memory_gb = 1
+        memory_gb = 2
         count     = 1
       }
       worker {
