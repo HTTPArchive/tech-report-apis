@@ -111,9 +111,9 @@ variable "composer_environment_name" {
 }
 
 variable "composer_image_version" {
-  description = "Cloud Composer 3 image version"
+  description = "Cloud Composer 3 image version (Airflow 3)"
   type        = string
-  default     = "composer-3-airflow-2"
+  default     = "composer-3-airflow-3"
 }
 
 variable "composer_service_account_id" {
