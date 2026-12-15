@@ -81,6 +81,11 @@ resource "google_composer_environment" "airflow" {
 
     software_config {
       image_version = var.composer_image_version
+
+      airflow_config_overrides = {
+        core-mp_start_method        = "forkserver"
+        core-dag_ignore_file_syntax = "regexp"
+      }
     }
 
     workloads_config {

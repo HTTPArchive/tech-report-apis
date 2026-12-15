@@ -2,6 +2,7 @@ resource "google_cloud_run_v2_service" "dataform_service" {
   name                = var.function_name
   location            = var.region
   deletion_protection = false
+  ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
 
   template {
     containers {
