@@ -135,6 +135,7 @@ variable "github_actions_roles" {
     "roles/alloydb.editor",
     "roles/artifactregistry.repoAdmin",
     "roles/bigquery.resourceAdmin",
+    "roles/composer.admin",
     "roles/compute.loadBalancerAdmin",
     "roles/firebasehosting.admin",
     "roles/iam.networkAdmin",
