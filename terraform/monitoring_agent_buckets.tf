@@ -229,6 +229,7 @@ resource "google_logging_metric" "pipeline_warnings_count" {
     AND resource.labels.environment_name="${var.composer_environment_name}"
     AND severity=WARNING
     AND -textPayload:"before absl::InitializeLog()"
+    AND -textPayload:"is multi-threaded, use of fork() may lead to deadlocks in the child"
   EOF
 
   metric_descriptor {
@@ -284,6 +285,7 @@ resource "google_monitoring_alert_policy" "pipeline_warnings_bucket" {
       AND resource.labels.environment_name="${var.composer_environment_name}"
       AND severity=WARNING
       AND -textPayload:"before absl::InitializeLog()"
+      AND -textPayload:"is multi-threaded, use of fork() may lead to deadlocks in the child"
       ```
 
       ## Playbook
