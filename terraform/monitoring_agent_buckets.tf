@@ -124,6 +124,7 @@ resource "google_logging_metric" "report_api_warnings_count" {
       AND -logName="projects/${var.project}/logs/run.googleapis.com%2Frequests"
       AND -jsonPayload.statusCode=(400 OR 401 OR 403 OR 404 OR 405 OR 406 OR 408 OR 413 OR 415 OR 429 OR 499)
       AND -jsonPayload.type="NodeRuntimeWarning"
+      AND -textPayload="Truncated response body. Usually implies that the request timed out or the application exited before the response was finished."
     )
     OR (
       resource.type="http_load_balancer"
@@ -204,6 +205,7 @@ resource "google_monitoring_alert_policy" "report_api_warnings_bucket" {
         AND -logName="projects/${var.project}/logs/run.googleapis.com%2Frequests"
         AND -jsonPayload.statusCode=(400 OR 401 OR 403 OR 404 OR 405 OR 406 OR 408 OR 413 OR 415 OR 429 OR 499)
         AND -jsonPayload.type="NodeRuntimeWarning"
+        AND -textPayload="Truncated response body. Usually implies that the request timed out or the application exited before the response was finished."
       )
       OR (
         resource.type="http_load_balancer"
