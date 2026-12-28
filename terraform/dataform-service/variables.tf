@@ -6,10 +6,6 @@ variable "region" {
   type = string
 }
 
-variable "location" {
-  type = string
-}
-
 variable "function_identity" {
   type = string
 }
@@ -27,4 +23,3 @@ variable "artifact_registry_repository_name" {
   description = "The name of the Artifact Registry repository to use for Docker images"
   default     = "report-api"
 }
-

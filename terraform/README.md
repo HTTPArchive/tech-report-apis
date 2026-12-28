@@ -1,4 +1,6 @@
-# Dataform Service & Infrastructure
+# Dataform Service & CI/CD Deployment
+
+> **Shared GCP Platform Infrastructure**: All non-CI/CD GCP infrastructure (Cloud Load Balancer + Cloud Armor, AlloyDB, Artifact Registry, BigQuery reservations/tables/export routine, Analytics Hub, Dataform, Cloud Composer, IAM, Cloud Monitoring, and Masthead Agent) is managed in `HTTPArchive/infra/terraform/gcp/` (state prefix `gcp/prod`). This directory manages **only** the container builds and Cloud Run v2 Services/Job deployed by `.github/workflows/deployment.yaml`.
 
 The [dataform-service](https://console.cloud.google.com/run/detail/us-central1/dataform-service?authuser=7&project=httparchive) Cloud Run service provides BigQuery export capabilities.
 

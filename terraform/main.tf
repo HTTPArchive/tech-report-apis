@@ -37,6 +37,13 @@ provider "docker" {
   }
 }
 
+# Managed in HTTPArchive/infra/terraform/gcp
+data "google_artifact_registry_repository" "report_api" {
+  project       = var.project
+  location      = var.region
+  repository_id = "report-api"
+}
+
 module "endpoints" {
   source           = "./run-service"
   project          = var.project
@@ -57,74 +64,11 @@ module "endpoints" {
   ingress_settings      = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
   timeout               = "3600s"
 
-  artifact_registry_repository_uri = google_artifact_registry_repository.report_api.registry_uri
+  artifact_registry_repository_uri = data.google_artifact_registry_repository.report_api.registry_uri
 
   environment_variables = {
     "PROJECT"  = var.project
     "DATABASE" = "${var.project_database}prod"
-  }
-}
-
-module "cdn_glb" {
-  source = "./cdn-glb"
-
-  project     = var.project
-  region      = var.region
-  environment = var.environment
-
-  cloud_run_service_name = module.endpoints.name
-  domain                 = "cdn.httparchive.org"
-  load_balancer_name     = "httparchive-load-balancer"
-  name_prefix            = var.name_prefix
-
-  neg_name                   = "report-api-${var.environment}"
-  backend_service_name       = "report-api"
-  ssl_cert_name              = var.ssl_cert_name
-  https_proxy_name           = "httparchive-load-balancer-target-proxy-2"
-  https_forwarding_rule_name = "httparchive-load-balancer-forwarding-rule-2"
-}
-
-resource "google_alloydb_user" "cloud_run_service_account" {
-  cluster   = "projects/${var.project}/locations/${var.region}/clusters/default"
-  user_id   = replace(var.service_account_email, ".gserviceaccount.com", "")
-  user_type = "ALLOYDB_IAM_USER"
-
-  # IAM users don't require passwords
-  database_roles = ["alloydbiamuser"]
-}
-
-module "database" {
-  source      = "./database"
-  project     = var.project
-  region      = var.region
-  environment = var.environment
-}
-
-resource "google_artifact_registry_repository" "report_api" {
-  provider      = google
-  project       = var.project
-  location      = var.region
-  repository_id = "report-api"
-  format        = "DOCKER"
-
-  cleanup_policy_dry_run = false
-
-  cleanup_policies {
-    id     = "delete-old-images"
-    action = "DELETE"
-
-    condition {
-      older_than = "2592000s" # 30 days
-    }
-  }
-
-  cleanup_policies {
-    id     = "keep-recent-tags"
-    action = "KEEP"
-
-    most_recent_versions {
-      keep_count = 5
-    }
   }
 }
 
@@ -135,37 +79,15 @@ module "bigquery_export" {
   function_identity                 = var.function_identity
   function_name                     = "bigquery-export"
   source_directory                  = "${path.module}/../"
-  artifact_registry_repository_name = google_artifact_registry_repository.report_api.repository_id
-
-  depends_on = [google_artifact_registry_repository.report_api]
+  artifact_registry_repository_name = data.google_artifact_registry_repository.report_api.repository_id
 }
 
 module "dataform_service" {
   source                            = "./dataform-service"
   project                           = var.project
   region                            = var.region
-  location                          = var.location
   function_identity                 = var.function_identity
   function_name                     = "dataform-service"
   source_directory                  = "${path.module}/../"
-  artifact_registry_repository_name = google_artifact_registry_repository.report_api.repository_id
-
-  depends_on = [google_artifact_registry_repository.report_api]
-}
-
-module "masthead_agent" {
-  source = "github.com/masthead-data/terraform-google-masthead-agent?ref=httparchive"
-
-  project_id = var.project
-
-  enable_privatelogviewer_role = false
-  enable_apis                  = false
-
-  # Enable only specific modules
-  enable_modules = {
-    bigquery      = true
-    dataform      = true
-    dataplex      = true
-    analytics_hub = true
-  }
+  artifact_registry_repository_name = data.google_artifact_registry_repository.report_api.repository_id
 }

@@ -15,18 +15,17 @@ data "external" "source_hash" {
   ]
 }
 
-# Build Docker image
-resource "docker_image" "function_image" {
-  # hash added to image tag to force rebuilds and service image updates when source changes
-  name = "${var.region}-docker.pkg.dev/${var.project}/${var.artifact_registry_repository_name}/${var.function_name}:${data.external.source_hash.result.hash}"
+resource "docker_registry_image" "registry_image" {
+  name          = "${var.region}-docker.pkg.dev/${var.project}/${var.artifact_registry_repository_name}/${var.function_name}:${data.external.source_hash.result.hash}"
+  keep_remotely = true # don't delete the image from the registry on destroy/replace
+
+  triggers = {
+    source_hash = data.external.source_hash.result.hash
+  }
 
   build {
     context    = var.source_directory
     dockerfile = "apps/dataform-service/Dockerfile"
     platform   = "linux/amd64"
   }
-}
-
-resource "docker_registry_image" "registry_image" {
-  name = docker_image.function_image.name
 }

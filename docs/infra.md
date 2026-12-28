@@ -55,17 +55,18 @@ flowchart TD
 
 | Component | Service | Repository / Config |
 | --- | --- | --- |
-| Workflow orchestration | Cloud Composer (`httparchive-pipelines`) | `tech-report-apis/terraform/airflow.tf` & `dataform/airflow/dags/` |
-| Dataform pipelines | Dataform (`HTTPArchive/dataform`) | `dataform/` |
-| GCS File exports | Cloud Run (`dataform-service`) | `tech-report-apis/terraform/dataform-service/` |
-| BigQuery export (Firestore) | Cloud Run Job (`bigquery-export`) | `tech-report-apis/terraform/bigquery-export/` |
-| Public data sharing | Analytics Hub | `tech-report-apis/terraform/data_exchange.tf` |
-| AlloyDB cluster + instance | AlloyDB Postgres 18, `n2-highmem-2` | `tech-report-apis/terraform/database/` |
-| Report API | Cloud Run (`report-api`) | `tech-report-apis/terraform/run-service/` |
-| CDN / Load Balancer | Cloud CDN + GLB (`cdn.httparchive.org`) | `tech-report-apis/terraform/cdn-glb/` |
-| IAM bindings | Google IAM | `tech-report-apis/terraform/iam.tf` |
-| Alerting & SLOs | Cloud Monitoring | `tech-report-apis/terraform/monitoring.tf` |
-| MCP Analytics & Dashboard | Cloud Logging + Cloud Monitoring | `tech-report-apis/terraform/mcp_monitoring.tf` |
+| Workflow orchestration | Cloud Composer (`httparchive-pipelines`) | `HTTPArchive/infra/terraform/gcp/airflow.tf` & `dataform/airflow/dags/` |
+| Dataform pipelines | Dataform (`HTTPArchive/dataform`) | `dataform/` & `HTTPArchive/infra/terraform/gcp/dataform.tf` |
+| BigQuery export routine | BigQuery (`reports.run_export_job`) | `HTTPArchive/infra/terraform/gcp/bigquery_export_routine.tf` |
+| GCS File exports | Cloud Run (`dataform-service`) | `tech-report-apis/terraform/dataform-service/` (CI/CD deploy) |
+| BigQuery export (Firestore) | Cloud Run Job (`bigquery-export`) | `tech-report-apis/terraform/bigquery-export/` (CI/CD deploy) |
+| Public data sharing | Analytics Hub | `HTTPArchive/infra/terraform/gcp/data_exchange.tf` |
+| AlloyDB cluster + instance | AlloyDB Postgres 18, `n2-highmem-2` | `HTTPArchive/infra/terraform/gcp/database/` |
+| Report API | Cloud Run (`report-api`) | `tech-report-apis/terraform/run-service/` (CI/CD deploy) |
+| CDN / Load Balancer | Cloud CDN + GLB (`cdn.httparchive.org`) | `HTTPArchive/infra/terraform/gcp/cdn-glb/` |
+| IAM bindings | Google IAM | `HTTPArchive/infra/terraform/gcp/iam.tf` |
+| Alerting & SLOs | Cloud Monitoring | `HTTPArchive/infra/terraform/gcp/monitoring.tf` |
+| MCP Analytics & Dashboard | Cloud Logging + Cloud Monitoring | `HTTPArchive/infra/terraform/gcp/mcp_monitoring.tf` |
 
 ## Data Sources per API Endpoint
 
