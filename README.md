@@ -24,11 +24,17 @@ tech-report-apis/
 
 ---
 
-## Architecture & Infrastructure
+## Architecture
 
-Detailed system architecture diagrams, Google Cloud resource mappings, and pipeline trigger flows are documented in **[Infrastructure Overview](docs/infra.md)**.
+This monorepo contains the three Cloud Run workloads deployed by `.github/workflows/deployment.yaml`:
 
-For Dataform batch transformation models, development workspaces, and Apache Airflow DAG definitions, refer to **[`dataform/docs/dataform.md`](../dataform/docs/dataform.md)**.
+| Workload | Type | Role | Data Backends |
+| --- | --- | --- | --- |
+| `apps/report-api` | Cloud Run v2 Service (`report-api-prod`) | Public REST + MCP API behind `https://cdn.httparchive.org` | Firestore (`tech-report-api-prod` / `tech-report-apis-prod`), BigQuery (`crawl` dataset, `/cwv-distribution` only), Cloud Storage (static assets) |
+| `apps/dataform-service` | Cloud Run v2 Service (`dataform-service`) | Internal IAM-authenticated export trigger invoked by BigQuery remote function `reports.run_export_job` | BigQuery → Cloud Storage (CSV/JSON) |
+| `apps/bigquery-export` | Cloud Run v2 Job (`bigquery-export`) | Batch exporter for aggregated report metrics | BigQuery → Firestore |
+
+For Dataform batch transformation models, development workspaces, and Apache Airflow DAG definitions, refer to **[`HTTPArchive/dataform`](https://github.com/HTTPArchive/dataform)**.
 
 ---
 

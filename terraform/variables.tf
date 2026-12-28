@@ -21,12 +21,6 @@ variable "project_database" {
   default     = "tech-report-api-"
 }
 
-variable "service_account_email" {
-  type        = string
-  description = "Service account who can invoke the endpoint and is admin of the DB. This is required!"
-  default     = "cloud-function@httparchive.iam.gserviceaccount.com"
-}
-
 variable "function_identity" {
   default = "cloud-function@httparchive.iam.gserviceaccount.com"
   type    = string

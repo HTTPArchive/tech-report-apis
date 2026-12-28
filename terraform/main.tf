@@ -58,7 +58,7 @@ module "endpoints" {
   ]
   dockerfile            = "apps/report-api/Dockerfile"
   service_name          = "report-api"
-  service_account_email = var.service_account_email
+  service_account_email = var.function_identity
   region                = var.region
   min_instances         = 1
   ingress_settings      = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
