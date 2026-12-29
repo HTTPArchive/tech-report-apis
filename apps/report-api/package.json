@@ -22,7 +22,6 @@
     "@google-cloud/storage": "8.4.0",
     "@httparchive/shared": "*",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

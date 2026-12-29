@@ -466,7 +466,7 @@ describe('MCP Analytics Functional Core & End-to-End Telemetry', () => {
       const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-      mockQueryRanks.mockRejectedValueOnce(new Error('AlloyDB connection timeout'));
+      mockQueryRanks.mockRejectedValueOnce(new Error('Firestore connection timeout'));
 
       await runMcpExchange({
         body: {
@@ -484,14 +484,14 @@ describe('MCP Analytics Functional Core & End-to-End Telemetry', () => {
       expect(span).toMatchObject({
         tool: 'list_ranks',
         status: 'error_thrown',
-        error_message: 'AlloyDB connection timeout',
+        error_message: 'Firestore connection timeout',
         statusCode: 500,
       });
 
       expect(errorSpy).toHaveBeenCalledTimes(1);
       const errorEntry = JSON.parse(errorSpy.mock.calls[0][0]);
       expect(errorEntry.severity).toBe('ERROR');
-      expect(errorEntry.stack_trace).toContain('AlloyDB connection timeout');
+      expect(errorEntry.stack_trace).toContain('Firestore connection timeout');
 
       logSpy.mockRestore();
       errorSpy.mockRestore();

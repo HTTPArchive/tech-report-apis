@@ -62,28 +62,6 @@ resource "google_cloud_run_v2_service" "service" {
           value = env.value
         }
       }
-      env {
-        name  = "ALLOYDB_USER"
-        value = replace(var.service_account_email, ".gserviceaccount.com", "")
-      }
-    }
-
-    containers {
-      name  = "alloydb-auth-proxy"
-      image = "gcr.io/alloydb-connectors/alloydb-auth-proxy:1.10.1"
-
-      args = [
-        "projects/${var.project}/locations/${var.region}/clusters/default/instances/primary",
-        "--public-ip",
-        "--auto-iam-authn"
-      ]
-
-      resources {
-        limits = {
-          cpu    = "1"
-          memory = "512Mi"
-        }
-      }
     }
   }
   scaling {

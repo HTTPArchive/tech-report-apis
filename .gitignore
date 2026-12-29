@@ -10,5 +10,4 @@
 
 node_modules/
 apps/report-api/coverage/
-scripts/alloydb-auth-proxy
 .turbo/
